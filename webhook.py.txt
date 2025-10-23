@@ -1,0 +1,44 @@
+import os
+from flask import Flask, request, abort
+import mercadopago
+from telegram import Bot
+
+# --- CONFIGURAÇÕES ---
+TELEGRAM_TOKEN = "8287349731:AAH93WatXPYorBQSQyMWgCeHoye8rHGi3q4"
+bot = Bot(token=TELEGRAM_TOKEN)
+
+MP_ACCESS_TOKEN = "8287349731:AAH93WatXPYorBQSQyMWgCeHoye8rHGi3q4N"
+mp = mercadopago.SDK(MP_ACCESS_TOKEN)
+
+app = Flask(__name__)
+
+PACOTES = {
+    "pacote1": ["https://linkparaarquivo1.com/foto1.jpg", "https://linkparaarquivo1.com/foto2.jpg"],
+    "pacote2": ["https://linkparaarquivo2.com/video1.mp4"]
+}
+
+@app.route("/webhook", methods=["POST"])
+def mercado_pago_webhook():
+    data = request.json
+    if not data:
+        return abort(400)
+
+    topic = data.get("topic") or data.get("type")
+    if topic == "payment":
+        payment_id = data["id"]
+        payment = mp.payment().get(payment_id)
+        payment_info = payment["response"]
+
+        if payment_info["status"] == "approved":
+            telegram_id = payment_info["metadata"].get("telegram_id")
+            pacote = payment_info["metadata"].get("pacote")
+
+            if telegram_id and pacote in PACOTES:
+                for link in PACOTES[pacote]:
+                    bot.send_message(chat_id=telegram_id, text=f"Seu arquivo: {link}")
+
+    return {"status": "success"}
+
+if __name__ == "__main__":
+    print("Servidor do webhook rodando...")
+    app.run(port=5000)
